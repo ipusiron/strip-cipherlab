@@ -55,7 +55,16 @@ function setMessage(selector, lines, kind) {
 
 // トースト表示機能（#toast は aria-live の欄）
 let toastTimer = 0;
+let copyRequest = 0;
+function dismissToast() {
+  copyRequest++;
+  clearTimeout(toastTimer);
+  $("#toast").classList.remove("show");
+  $("#toast").textContent = "";
+}
+
 function showToast(message, duration = 3000) {
+  copyRequest++;
   const toast = $("#toast");
   toast.textContent = message;
   toast.classList.add("show");
@@ -64,11 +73,13 @@ function showToast(message, duration = 3000) {
 }
 
 async function copyText(text, okKey) {
+  if (!text) return;
+  const request = ++copyRequest;
   try {
     await navigator.clipboard.writeText(text);
-    showToast(t(okKey));
+    if (request === copyRequest) showToast(t(okKey));
   } catch (e) {
-    showToast(t("toast.copyFailed"));
+    if (request === copyRequest) showToast(t("toast.copyFailed"));
   }
 }
 
@@ -115,6 +126,7 @@ function setOrder(order) {
 }
 
 function renderOrderViews() {
+  setMessage("#frameMsg", "");
   refreshFrameView();
   renderEnc();
   renderDec();
@@ -122,6 +134,7 @@ function renderOrderViews() {
 
 // ---------- タブ ----------
 function activateTab(btn, focus) {
+  dismissToast();
   $$(".tab-btn").forEach((b) => {
     const on = b === btn;
     b.classList.toggle("active", on);
@@ -181,6 +194,10 @@ function readGenCount() {
 }
 
 function initBuildTab() {
+  for (const id of ["#genCount", "#passphrase", "#stripsText"]) {
+    $(id).addEventListener("input", () => setMessage("#genMsg", ""));
+  }
+  $("#stripsText").addEventListener("input", () => setMessage("#validateMsg", ""));
   $("#btnGenRandom").addEventListener("click", () => {
     const n = readGenCount();
     setStrips(Core.randomStrips(n, Core.cryptoBytes));
@@ -318,6 +335,9 @@ function setupStripDragAndDrop(container) {
 }
 
 function initFrameTab() {
+  for (const id of ["#useCount", "#frameKey", "#manualOrder"]) {
+    $(id).addEventListener("input", () => setMessage("#frameMsg", ""));
+  }
   $("#btnUseFirst").addEventListener("click", () => {
     const n = clampInt($("#useCount").value, 1, Core.MAX_STRIPS, 10);
     if (n > state.strips.length) {
@@ -483,6 +503,7 @@ function ensureEncGaps(count) {
 const encGapOf = (i) => (state.encGapMode === "group" ? state.encGaps[i] : state.cipherRowGapEnc);
 
 function renderEnc() {
+  dismissToast();
   const raw = $("#plainText").value;
   const letters = Core.lettersOnly(raw);
   const r = state.frameOrder.length;
@@ -508,6 +529,8 @@ function renderEnc() {
   }
   renderWarnings($("#plainTextWarnings"), warnings);
   $("#cipherText").value = cipher;
+  $("#btnCopyCipher").disabled = !cipher;
+  $("#btnSyncCipherFromEnc").disabled = !cipher;
 
   $("#cipherOffsetValue").textContent = gapLabel(gap, "enc");
   $("#cipherUpBtn").disabled = gap <= 1;
@@ -618,6 +641,7 @@ function renderCandidates(cands, selectedGap, title, note) {
 }
 
 function renderDec() {
+  dismissToast();
   const raw = $("#cipherIn").value;
   const letters = Core.lettersOnly(raw);
   const r = state.frameOrder.length;
@@ -639,6 +663,7 @@ function renderDec() {
   }
   renderWarnings($("#cipherInWarnings"), warnings);
   $("#plainOut").value = plain;
+  $("#btnCopyPlain").disabled = !plain;
 
   $("#decCipherOffsetValue").textContent = gapLabel(gap, "dec");
   $("#decCipherUpBtn").disabled = gap >= Core.MAX_GAP;
@@ -697,6 +722,7 @@ function autoGaps() {
 function initDecTab() {
   // 暗号化タブの暗号文→復号タブの入力
   $("#btnSyncCipherFromEnc").addEventListener("click", () => {
+    if (!$("#cipherText").value) return;
     $("#cipherIn").value = $("#cipherText").value;
     state.decGroup = 0;
     state.decGaps = [];

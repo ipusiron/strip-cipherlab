@@ -76,3 +76,27 @@ test("状態の欄・警告・トーストは読み上げられる（role=status
     assert.match(html, new RegExp(`<label for="${id}"[ >]`), id);
   }
 });
+
+test("空の出力でコピーや復号欄の上書きをしない", () => {
+  for (const [id, value] of [["btnCopyCipher", "cipher"], ["btnSyncCipherFromEnc", "cipher"], ["btnCopyPlain", "plain"]]) {
+    assert.ok(script.includes('$("' + "#" + id + '").disabled = !' + value));
+  }
+  assert.ok(script.includes('if (!$("#cipherText").value) return;'));
+});
+
+test("新しいコピーの後で古い応答を表示しない", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const pending = [], messages = [];
+  const env = { StripI18n: { t: key => key }, document: { addEventListener() {} }, navigator: {
+    clipboard: { writeText() { return new Promise((pass, fail) => pending.push({ pass, fail })); } }
+  } };
+  runInNewContext(script, env);
+  env.showToast = message => messages.push(message);
+  const first = env.copyText("A", "one");
+  const second = env.copyText("B", "two");
+  pending[1].pass();
+  await second;
+  pending[0].fail();
+  await first;
+  assert.deepEqual(messages, ["two"]);
+});
